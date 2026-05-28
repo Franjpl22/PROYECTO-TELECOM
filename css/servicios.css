@@ -1,0 +1,42 @@
+/* estilos_servicios.css */
+
+/* General */
+.tabla-servicios {
+  font-size: 14px;
+  background-color: #f8f9fc;
+}
+
+.tabla-servicios thead {
+  background-color: #4e73df;
+  color: white;
+}
+
+/* Botones que no deben aparecer al imprimir */
+@media print {
+  .no-print,
+  .no-print * {
+    display: none !important;
+  }
+
+  body {
+    margin: 0;
+    padding: 20px;
+    font-size: 12pt;
+  }
+
+  .tabla-servicios {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  .tabla-servicios th,
+  .tabla-servicios td {
+    border: 1px solid #000;
+    padding: 6px;
+  }
+
+  .tabla-servicios thead {
+    background-color: #ccc !important;
+    color: black !important;
+  }
+}
