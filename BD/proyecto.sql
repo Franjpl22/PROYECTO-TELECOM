@@ -28,11 +28,14 @@ SET time_zone = "+00:00";
 --
 
 CREATE TABLE `alquiler_espacios` (
-  `id` int(155) NOT NULL,
-  `ID_espacio` int(11) NOT NULL,
-  `Horario` datetime NOT NULL,
-  `evento` varchar(255) NOT NULL,
-  `costo` int(155) NOT NULL
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `ID_espacio` INT NOT NULL,
+  `Horario` DATETIME NOT NULL,
+  `evento` VARCHAR(255) NOT NULL,
+  `costo` DECIMAL(10,2) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `ID_espacio` (`ID_espacio`),
+  CONSTRAINT `espacio_alquiler_ibfk_1` FOREIGN KEY (`ID_espacio`) REFERENCES `espacios` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -272,10 +275,11 @@ INSERT INTO `solicitudes_soporte` (`id`, `Solicitante`, `Telefono`, `tipo_manten
 --
 
 CREATE TABLE `soporte_tecnico` (
-  `id` int(11) NOT NULL,
-  `tipo_mantenimiento` varchar(255) NOT NULL,
-  `Fecha` date NOT NULL,
-  `costo` int(155) NOT NULL
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `tipo_mantenimiento` VARCHAR(255) NOT NULL,
+  `Fecha` DATE NOT NULL,
+  `costo` DECIMAL(10,2) NOT NULL,
+  PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -321,12 +325,18 @@ INSERT INTO `usuarios` (`CI_US`, `nombre`, `apellido`, `email`) VALUES
 --
 
 CREATE TABLE `usuario_admin` (
-  `ID` int(15) NOT NULL,
-  `Usuario` varchar(120) NOT NULL,
-  `email` varchar(100) NOT NULL,
-  `Contraseña` varchar(120) NOT NULL,
-  `reset_token` varchar(100) DEFAULT NULL,
-  `reset_expira` datetime DEFAULT NULL
+  `ID` INT NOT NULL AUTO_INCREMENT,
+  `Usuario` VARCHAR(120) NOT NULL UNIQUE,
+  `email` VARCHAR(100) DEFAULT '',
+  `Contraseña` VARCHAR(255) NOT NULL,
+  `pregunta_seguridad` VARCHAR(255) DEFAULT NULL,
+  `respuesta_seguridad` VARCHAR(255) DEFAULT NULL,
+  `reset_token` VARCHAR(100) DEFAULT NULL,
+  `reset_expira` DATETIME DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`ID`),
+  KEY `idx_usuario` (`Usuario`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
