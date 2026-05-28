@@ -1,0 +1,22 @@
+{
+    "name": "proyecto-php",
+    "description": "Sistema de gestión de cursos con arquitectura MVC",
+    "type": "project",
+    "autoload": {
+        "psr-4": {
+            "Controllers\\": "Controllers/",
+            "Models\\": "Models/",
+            "Middleware\\": "Middleware/"
+        }
+    },
+    "require": {
+        "php": ">=7.4",
+        "ext-pdo": "*",
+        "ext-json": "*",
+        "ext-session": "*"
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}
