@@ -7,13 +7,17 @@ if (isset($_SESSION['usuario'])) {
     exit;
 }
 
-// Conexión a la base de datos usando PDO
-try {
-    $pdo = new PDO('mysql:host=localhost;dbname=proyecto', 'root', '#123400');
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-} catch (PDOException $e) {
-    die("Error de conexión a la base de datos: " . $e->getMessage());
-}
+// Cargar configuración desde archivo centralizado
+require_once __DIR__ . '/conexion.php';
+
+// Incluir sistema de rate limiting
+require_once __DIR__ . '/rate_limiter.php';
+
+// Incluir funciones de utilidad (sanitizeInput, etc.)
+require_once __DIR__ . '/config.php';
+
+// Inicializar rate limiter
+$rateLimiter = new RateLimiter($pdo);
 
 
 $errors = [];
@@ -178,21 +182,59 @@ if (isset($_POST['login_button'])) {
     if (empty($Usuario) || empty($contraseña)) {
         $errors[] = "Por favor, introduce usuario y contraseña.";
     } else {
-        $stmt = $pdo->prepare("SELECT * FROM usuario_admin WHERE Usuario = :usuario");
-        $stmt->bindParam(':usuario', $Usuario);
-        $stmt->execute();
-        $user = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        // Depuración: muestra el resultado de la consulta
-        // Puedes quitar estas dos líneas cuando funcione
-        // echo '<pre>'; var_dump($user); echo '</pre>';
-
-        if ($user && isset($user['Contraseña']) && password_verify($contraseña, $user['Contraseña'])) {
-            $_SESSION['usuario'] = $user['Usuario'];
-            header('Location: admin11.php');
-            exit;
+        // Verificar rate limiting antes de intentar login
+        $rateLimitStatus = $rateLimiter->isBlocked($Usuario);
+        
+        if ($rateLimitStatus['blocked']) {
+            $minutes = ceil($rateLimitStatus['remaining_time'] / 60);
+            $errors[] = "Demasiados intentos fallidos. Por seguridad, tu acceso ha sido bloqueado por $minutes minutos. Intenta más tarde.";
         } else {
-            $errors[] = "Nombre de usuario/contraseña inválidos.";
+            $stmt = $pdo->prepare("SELECT * FROM usuario_admin WHERE Usuario = :usuario");
+            $stmt->bindParam(':usuario', $Usuario);
+            $stmt->execute();
+            $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if ($user && isset($user['Contraseña']) && password_verify($contraseña, $user['Contraseña'])) {
+                // Login exitoso - resetear intentos y registrar éxito
+                $rateLimiter->resetAttempts($Usuario);
+                $rateLimiter->recordAttempt($Usuario, true);
+                
+                // Regenerar ID de sesión para prevenir fijación
+                session_regenerate_id(true);
+                
+                $_SESSION['usuario'] = $user['Usuario'];
+                $_SESSION['login_time'] = time();
+                
+                // Registrar en bitácora
+                try {
+                    $logStmt = $pdo->prepare("INSERT INTO bitacora (usuario, accion, fecha) VALUES (:usuario, :accion, NOW())");
+                    $logStmt->execute([':usuario' => $user['Usuario'], ':accion' => 'Inicio de sesión exitoso']);
+                } catch (PDOException $e) {
+                    error_log("Error registrando en bitácora: " . $e->getMessage());
+                }
+                
+                header('Location: admin11.php');
+                exit;
+            } else {
+                // Login fallido - registrar intento
+                $rateLimiter->recordAttempt($Usuario, false);
+                
+                // Registrar intento fallido en bitácora
+                try {
+                    $logStmt = $pdo->prepare("INSERT INTO bitacora (usuario, accion, fecha) VALUES (:usuario, :accion, NOW())");
+                    $logStmt->execute([':usuario' => $Usuario, ':accion' => 'Intento de login fallido']);
+                } catch (PDOException $e) {
+                    error_log("Error registrando en bitácora: " . $e->getMessage());
+                }
+                
+                $errors[] = "Nombre de usuario/contraseña inválidos.";
+                
+                // Mostrar advertencia si se acerca al límite
+                $remainingAttempts = $rateLimiter->getRemainingAttempts($Usuario);
+                if ($remainingAttempts <= 2 && $remainingAttempts > 0) {
+                    $errors[] = "Advertencia: Te quedan $remainingAttempts intentos antes de ser bloqueado temporalmente.";
+                }
+            }
         }
     }
 }
@@ -266,12 +308,26 @@ if (isset($_POST['login_button'])) {
     <!-- Formulario de login -->
     <form method="POST" id="loginForm" style="display:<?php echo (isset($_GET['reset_token']) ? 'none' : 'block'); ?>;">
         <h2>Iniciar Sesión - Admin</h2>
-        <input type="text" name="Usuario" placeholder="Usuario" required>
-        <input type="password" name="Contraseña" placeholder="Contraseña" required>
+        <input type="text" name="Usuario" placeholder="Usuario" required autocomplete="username">
+        <input type="password" name="Contraseña" placeholder="Contraseña" required autocomplete="current-password">
         <button type="submit" name="login_button">Entrar</button>
         <p class="switch-form-link" onclick="showRegisterForm()">¿No tienes cuenta? Regístrate aquí.</p>
         <p class="switch-form-link" onclick="showForgotForm()">¿Olvidaste tu contraseña?</p>
         <button type="button" onclick="window.location.href='pagina14.php'">Volver al Inicio</button>
+        
+        <?php
+        // Mostrar contador de intentos restantes si existe sesión
+        if (isset($_POST['Usuario']) && !empty($_POST['Usuario'])) {
+            $usuarioIntent = sanitizeInput($_POST['Usuario']);
+            $status = $rateLimiter->isBlocked($usuarioIntent);
+            if ($status['attempts'] > 0 && !$status['blocked']) {
+                $remaining = $rateLimiter->getRemainingAttempts($usuarioIntent);
+                echo '<p style="color: #856404; font-size: 0.9em; margin-top: 10px;">';
+                echo "⚠️ Intentos fallidos recientes: " . $status['attempts'] . " de " . (getenv('MAX_LOGIN_ATTEMPTS') ?: 5);
+                echo "</p>";
+            }
+        }
+        ?>
     </form>
 
     <!-- Formulario de registro -->
